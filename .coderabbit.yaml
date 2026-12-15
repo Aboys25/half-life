@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+inheritance: true
+language: "en-US"
+tone_instructions: "Use concise Indonesian when possible. Prioritize concrete correctness, data-integrity, and security findings over style comments."
+early_access: false
+reviews:
+  profile: "chill"
+  auto_approvals:
+    enabled: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: true
+  path_filters:
+    - "!data/**"
+    - "!docs/downloads/**"
+    - "!docs/reports/**"
+  path_instructions:
+    - path: "**/*.py"
+      instructions: |
+        Review this Python code for correctness and data integrity. In particular:
+        - Preserve the append-only, hash-chained cohort log; never suggest backfilling or rewriting historical observations.
+        - Flag changes that could silently drop, duplicate, reorder, or misclassify observations.
+        - Check error handling around external API failures, rate limits, timestamps, and partial writes.
+        - Prefer small, testable fixes and call out missing regression tests for behavior changes.
+chat:
+  auto_reply: true
