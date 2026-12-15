@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Half-Life — how long new Solana pools actually live</title>
+<meta name="description" content="A prospective birth-cohort survival study of newborn Solana pools: enrolled minutes after creation, checked at 1/3/6/12/24/72 hours, denominator and censored published. Data: CoinGecko / GeckoTerminal.">
+<style>
+:root{--bg:#0b1114;--panel:#101a1f;--line:#1f3038;--ink:#d8e2e4;--muted:#8fa3a8;--teal:#5eead4;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:17px/1.65 Georgia,'Times New Roman',serif;margin:0}
+main,footer,nav.top{max-width:1020px;margin:0 auto;padding:0 22px}
+nav.top{display:flex;gap:20px;flex-wrap:wrap;padding-top:22px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+nav.top a{color:var(--muted);text-decoration:none}
+nav.top a:hover{color:var(--teal)}
+nav.top .brand{color:var(--teal);letter-spacing:3px;margin-right:auto}
+a{color:var(--teal)}
+h1,h2,h3{font-family:ui-monospace,Menlo,monospace;line-height:1.25}
+h1{font-size:clamp(30px,5.4vw,52px);margin:14px 0}
+h1 em{color:var(--teal)}
+h2{color:var(--teal);font-size:14px;letter-spacing:4px;margin:64px 0 4px}
+h3{font-size:24px;margin:4px 0 18px}
+code,pre{font-family:ui-monospace,Menlo,monospace;font-size:14px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto}
+.hero{padding:44px 0 8px}
+.kicker{font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:4px;color:var(--amber)}
+.lede{font-size:19px;max-width:820px}
+.counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:28px 0 10px}
+.counter{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.counter b{display:block;font-family:ui-monospace,Menlo,monospace;font-size:30px;color:var(--teal)}
+.counter.amber b{color:var(--amber)}
+.counter.red b{color:var(--red)}
+.counter span{color:var(--muted);font-size:14px}
+.asof{color:var(--muted);font-size:14px}
+.note{max-width:860px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0}
+.panel.warn{border-color:#7a5c14}
+.disclosure{border:2px solid var(--amber);border-radius:12px;padding:20px 22px;margin:26px 0;background:#171408}
+.disclosure h2{margin:0 0 10px;color:var(--amber);letter-spacing:2px}
+.disclosure p{margin:8px 0}
+.tag{font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:2px;color:var(--amber)}
+.curve{width:100%;height:auto}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-family:ui-monospace,Menlo,monospace;font-size:14px;white-space:nowrap}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:normal}
+.dead{color:var(--red)} .alive{color:var(--teal)} .dim{color:var(--muted)} .small{color:var(--amber)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.controls select,.controls input,.controls button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.controls button.on{border-color:var(--teal);color:var(--teal)}
+button{background:var(--panel);color:var(--teal);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+.bar-row{display:grid;grid-template-columns:190px 1fr 250px;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+@media(max-width:760px){.bar-row{grid-template-columns:1fr}}
+.bar-track{position:relative;height:16px;background:#16242b;border-radius:8px}
+.bar-fill{position:absolute;inset:0 auto 0 0;background:var(--teal);border-radius:8px;opacity:.75}
+.bar-ci{position:absolute;top:5px;height:6px;background:var(--amber);border-radius:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card-img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
+.bias li{margin:8px 0;max-width:860px}
+.scroll-hint{color:var(--muted);font-size:13px}
+footer{color:var(--muted);font-size:14px;padding:44px 22px 56px;border-top:1px solid var(--line);margin-top:64px}
+</style>
+</head>
+<body>
+<nav class="top">
+  <span class="brand">HALF-LIFE</span>
+  <a href="#curve">Curve</a><a href="#cohorts">Cohorts</a><a href="#pools">Every pool</a>
+  <a href="#reports">Reports &amp; data</a><a href="#method">Method</a>
+  <a href="https://github.com/Aboys25/half-life">GitHub repo</a>
+</nav>
+<main>
+  <div class="disclosure" role="note" aria-label="Publication disclosure">
+    <h2>READ THIS FIRST — DISCLOSURE</h2>
+    <p><strong>This project failed its own pre-committed checkpoint.</strong> PROTOCOL.md
+    (locked 2026-12-11, before collection) said Half-Life would not be submitted unless,
+    by 13 Dec 2026, the collector had run continuously for at least 24 hours with healthy
+    resolved 24h checks. That checkpoint was <strong>not met</strong>: the collector VM was
+    lost, and with it the original 11–12 Dec cohort. That cohort is <strong>not</strong> in
+    this dataset and was not backfilled or reconstructed.</p>
+    <p>What is published here is the fresh log restarted on 13 Dec 2026 (first births
+    2026-12-13T09:13:50Z), snapshot 2026-12-15T06:21:01Z: 1,558 pools enrolled —
+    288 dead, 143 migrated/withdrawn, 589 censored unobservable (37.8% of the cohort),
+    538 still in follow-up. Survival among the measurable was 67.9% at 1h and 65.5% at
+    24h; the median half-life has <strong>not</strong> been crossed and is not extrapolated.</p>
+    <p>Collection was imperfect and the log says so: a due-check backlog of 880 after the
+    last recorded poll, repeated transport failures and per-run call-cap stops, and 6 polls
+    that collected data but left no run record. No backfill, no imputation. The builder
+    decided on 15 Dec 2026 to submit this snapshot as-is, with this disclosure attached,
+    rather than hide a failed checkpoint. Judge it on those terms.</p>
+  </div>
+  <div id="app"><p class="note" style="margin-top:48px">Loading the frozen cohort snapshot…</p></div>
+  <noscript><div class="panel warn"><h3>JavaScript is off</h3>
+  <p class="note">This page renders <code>data.json</code> in the browser. Without JavaScript,
+  read the <a href="reports/2026-12-15.html">latest daily report</a>,
+  <a href="downloads/half-life-cohort-20261215-0621Z.csv">the CSV dataset</a>, or
+  <a href="cards/survival-card.svg">the survival card</a> instead.
+  Data: CoinGecko / GeckoTerminal.</p></div></noscript>
+</main>
+<footer id="foot">Half-Life · Data: CoinGecko / GeckoTerminal · not financial advice</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="ui-monospace,Menlo,monospace">
+<rect width="1200" height="630" fill="#0b1114"/>
+<text x="64" y="70" font-size="20" letter-spacing="6" fill="#5eead4">HALF-LIFE · A BIRTH COHORT OF SOLANA POOLS</text>
+<text x="64" y="120" font-size="39" font-weight="bold" fill="#eef6f6">How long do new pools actually live?</text>
+<text x="64" y="156" font-size="21" fill="#fbbf24">Half-life not crossed yet — no extrapolation</text>
+<line x1="80" y1="325" x2="1010" y2="325" stroke="#33454b" stroke-dasharray="6 6"/>
+<text x="1022" y="331" font-size="18" fill="#8fa3a8">50%</text>
+<line x1="80" y1="460" x2="1010" y2="460" stroke="#33454b"/>
+<path d="M110,190 L255,190 L255,320 L400,320 L400,322 L545,322 L545,325 L690,325 L690,326 L835,326 L835,326" fill="none" stroke="#f87171" stroke-width="3" stroke-dasharray="7 6"/>
+<path d="M110,190 L255,190 L255,277 L400,277 L400,279 L545,279 L545,282 L690,282 L690,283 L835,283 L835,283" fill="none" stroke="#5eead4" stroke-width="4"/>
+<text x="760" y="200" font-size="17" fill="#5eead4">— migration censored</text>
+<text x="760" y="228" font-size="17" fill="#f87171">- - migration = death</text>
+<text x="255" y="502" text-anchor="middle" font-size="22" fill="#d8e2e4">1h · 67.9%</text><text x="255" y="530" text-anchor="middle" font-size="16" fill="#8fa3a8">risk 870 · †279</text><text x="400" y="502" text-anchor="middle" font-size="22" fill="#d8e2e4">3h · 67.0%</text><text x="400" y="530" text-anchor="middle" font-size="16" fill="#8fa3a8">risk 284 · †4</text><text x="545" y="502" text-anchor="middle" font-size="22" fill="#d8e2e4">6h · 65.9%</text><text x="545" y="530" text-anchor="middle" font-size="16" fill="#8fa3a8">risk 258 · †4</text><text x="690" y="502" text-anchor="middle" font-size="22" fill="#d8e2e4">12h · 65.5%</text><text x="690" y="530" text-anchor="middle" font-size="16" fill="#8fa3a8">risk 158 · †1</text><text x="835" y="502" text-anchor="middle" font-size="22" fill="#d8e2e4">24h · 65.5%</text><text x="835" y="530" text-anchor="middle" font-size="16" fill="#8fa3a8">risk 74 · †0</text><text x="980" y="502" text-anchor="middle" font-size="22" fill="#5b6b70">72h · —</text><text x="980" y="530" text-anchor="middle" font-size="16" fill="#5b6b70">not due yet</text>
+<text x="64" y="588" font-size="19" fill="#8fa3a8">1558 newborn pools enrolled · 732 censored/migrated · our cohort, not the market · 2026-12-15 06:21 UTC · Data: CoinGecko / GeckoTerminal</text>
+</svg>
