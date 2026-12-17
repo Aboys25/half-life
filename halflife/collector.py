@@ -14,6 +14,7 @@ clone never needs the collector at all — ``build`` works from the committed
 dataset.
 """
 
+import fcntl
 import hashlib
 import json
 import os
@@ -121,18 +122,36 @@ class CohortLog:
             with open(path, encoding="utf-8") as fh:
                 self.records = [json.loads(l) for l in fh if l.strip()]
 
+    def _resync_locked(self) -> None:
+        """Re-read the whole log under the append lock: another process may have appended."""
+        if not os.path.exists(self.path):
+            self.records = []
+            return
+        with open(self.path, encoding="utf-8") as fh:
+            self.records = [json.loads(line) for line in fh if line.strip()]
+
     def append(self, record):
-        record = dict(record)
-        record["seq"] = len(self.records) + 1
-        record["prev_hash"] = self.records[-1]["hash"] if self.records else None
-        record["hash"] = hashlib.sha256(json.dumps(
-            record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        self.records.append(record)
+        # Serialized appends: an exclusive flock on <log>.lock makes two processes append one
+        # after another from the true head, so the hash chain cannot fork. The lock is advisory
+        # and the OS releases it when a process dies; the second process waits, then appends.
+        lock_path = self.path + ".lock"
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        with open(lock_path, "a", encoding="utf-8") as lock_fh:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            try:
+                self._resync_locked()
+                record = dict(record)
+                record["seq"] = len(self.records) + 1
+                record["prev_hash"] = self.records[-1]["hash"] if self.records else None
+                record["hash"] = hashlib.sha256(json.dumps(
+                    record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+                with open(self.path, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                self.records.append(record)
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
         return record
 
     def verify(self):
@@ -273,6 +292,24 @@ def run_check(transport, e, age, due_at, now):
 
 def collect(log, transport, now=None, max_calls=130):
     now = now or datetime.now(timezone.utc)
+    # Lock the whole poll, not just appends: eligibility (what is due and
+    # who is enrolled) must be decided under one lock, then re-read from
+    # disk, so an overlapping poll cannot pick the same due slot with a
+    # stale view. The second poll waits, resyncs, and sees the first run.
+    lock_path = log.path + ".poll.lock"
+    os.makedirs(os.path.dirname(log.path) or ".", exist_ok=True)
+    lock_fh = open(lock_path, "a")
+    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+    try:
+        log._resync_locked()
+        return _collect_locked(log, transport, now, max_calls)
+    finally:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        lock_fh.close()
+
+
+def _collect_locked(log, transport, now=None, max_calls=130):
+    now = now or datetime.now(timezone.utc)
     enrolled_now, checks_now, stopped, pending = 0, 0, None, None
     fetch_failures = 0
     try:
@@ -324,6 +361,9 @@ def collect(log, transport, now=None, max_calls=130):
         stopped = (f"error {type(exc).__name__}: {exc}"[:300]
                    + "; run stopped, records already appended kept")
         pending = exc
+    # Recompute from the on-disk log under the poll lock: a stale in-memory
+    # snapshot must not attach an old backlog count to this run record.
+    log._resync_locked()
     backlog = len(due_checks(log.records, now))
     log.append({"type": "run", "ran_at_utc": utc_now_iso(now),
                 "calls": transport.calls, "enrolled": enrolled_now,
