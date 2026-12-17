@@ -292,6 +292,24 @@ def run_check(transport, e, age, due_at, now):
 
 def collect(log, transport, now=None, max_calls=130):
     now = now or datetime.now(timezone.utc)
+    # Lock the whole poll, not just appends: eligibility (what is due and
+    # who is enrolled) must be decided under one lock, then re-read from
+    # disk, so an overlapping poll cannot pick the same due slot with a
+    # stale view. The second poll waits, resyncs, and sees the first run.
+    lock_path = log.path + ".poll.lock"
+    os.makedirs(os.path.dirname(log.path) or ".", exist_ok=True)
+    lock_fh = open(lock_path, "a")
+    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+    try:
+        log._resync_locked()
+        return _collect_locked(log, transport, now, max_calls)
+    finally:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        lock_fh.close()
+
+
+def _collect_locked(log, transport, now=None, max_calls=130):
+    now = now or datetime.now(timezone.utc)
     enrolled_now, checks_now, stopped, pending = 0, 0, None, None
     fetch_failures = 0
     try:
@@ -343,6 +361,9 @@ def collect(log, transport, now=None, max_calls=130):
         stopped = (f"error {type(exc).__name__}: {exc}"[:300]
                    + "; run stopped, records already appended kept")
         pending = exc
+    # Recompute from the on-disk log under the poll lock: a stale in-memory
+    # snapshot must not attach an old backlog count to this run record.
+    log._resync_locked()
     backlog = len(due_checks(log.records, now))
     log.append({"type": "run", "ran_at_utc": utc_now_iso(now),
                 "calls": transport.calls, "enrolled": enrolled_now,

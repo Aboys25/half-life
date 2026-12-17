@@ -12,6 +12,7 @@ import multiprocessing as mp
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timezone
 
@@ -27,6 +28,64 @@ _spec = importlib.util.spec_from_file_location(
     "hl_audit", os.path.join(ROOT, "scripts", "audit.py"))
 audit_mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(audit_mod)
+
+
+class TestPollLockEligibility(unittest.TestCase):
+    def test_overlapping_polls_do_not_double_check(self):
+        # Two polls racing on the same due slot must not both commit a
+        # check for it; the second sees the first's record and goes idle.
+        with tempfile.TemporaryDirectory() as td:
+            log = CohortLog(os.path.join(td, "cohort.jsonl"))
+            log.append(enrollment("race1"))
+            now = datetime(2026, 12, 11, 9, 30, tzinfo=timezone.utc)
+
+            def fetch(path):
+                if "megafilter" in path:
+                    return 200, {"data": []}
+                if "/ohlcv" in path:
+                    return 200, {"data": {"attributes": {"ohlcv_list": []}}}
+                if path.endswith("/pools/race1"):
+                    return 200, {"data": {"attributes": {"reserve_in_usd": "2000"}}}
+                return 200, {"data": []}
+
+            transport = Transport(fetch=fetch, min_spacing=0)
+            barrier = threading.Barrier(2)
+
+            def worker():
+                barrier.wait()
+                collect(log, transport, now=now)
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            checks = [r for r in log.records
+                      if r["type"] == "check" and r["pool_address"] == "race1"]
+            runs = [r for r in log.records if r["type"] == "run"]
+            self.assertEqual(len(checks), 1)
+            self.assertEqual(len(runs), 2)
+            self.assertTrue(log.verify()[0])
+
+    def test_run_backlog_recomputed_from_disk_under_lock(self):
+        # A check appended by another poll must not leave the run record
+        # holding the stale backlog from this process's older snapshot.
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "cohort.jsonl")
+            log = CohortLog(path)
+            log.append(enrollment("stale"))
+            other = CohortLog(path)
+            other.append(check("stale", 1, "alive"))
+            # log.records is the older snapshot: it lacks the check.
+            transport = Transport(fetch=lambda p: (200, {"data": []}),
+                                  min_spacing=0)
+            result = collect(log, transport,
+                             now=datetime(2026, 12, 11, 9, 30, tzinfo=timezone.utc))
+            run = log.records[-1]
+            self.assertEqual(run["type"], "run")
+            self.assertEqual(run["due_backlog_after"], 0)
+            self.assertEqual(result["backlog"], 0)
+            self.assertTrue(log.verify()[0])
 
 
 class TestCrashStillRecordsRun(unittest.TestCase):
