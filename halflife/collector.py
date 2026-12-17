@@ -14,6 +14,7 @@ clone never needs the collector at all — ``build`` works from the committed
 dataset.
 """
 
+import fcntl
 import hashlib
 import json
 import os
@@ -121,18 +122,36 @@ class CohortLog:
             with open(path, encoding="utf-8") as fh:
                 self.records = [json.loads(l) for l in fh if l.strip()]
 
+    def _resync_locked(self) -> None:
+        """Re-read the whole log under the append lock: another process may have appended."""
+        if not os.path.exists(self.path):
+            self.records = []
+            return
+        with open(self.path, encoding="utf-8") as fh:
+            self.records = [json.loads(line) for line in fh if line.strip()]
+
     def append(self, record):
-        record = dict(record)
-        record["seq"] = len(self.records) + 1
-        record["prev_hash"] = self.records[-1]["hash"] if self.records else None
-        record["hash"] = hashlib.sha256(json.dumps(
-            record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        self.records.append(record)
+        # Serialized appends: an exclusive flock on <log>.lock makes two processes append one
+        # after another from the true head, so the hash chain cannot fork. The lock is advisory
+        # and the OS releases it when a process dies; the second process waits, then appends.
+        lock_path = self.path + ".lock"
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        with open(lock_path, "a", encoding="utf-8") as lock_fh:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            try:
+                self._resync_locked()
+                record = dict(record)
+                record["seq"] = len(self.records) + 1
+                record["prev_hash"] = self.records[-1]["hash"] if self.records else None
+                record["hash"] = hashlib.sha256(json.dumps(
+                    record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+                with open(self.path, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                self.records.append(record)
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
         return record
 
     def verify(self):

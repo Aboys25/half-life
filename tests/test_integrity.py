@@ -8,6 +8,7 @@ Synthetic records only, no network.
 """
 
 import importlib.util
+import multiprocessing as mp
 import os
 import sys
 import tempfile
@@ -124,6 +125,34 @@ class TestCollectionIntegrity(unittest.TestCase):
         self.assertIsNone(
             result["gate"]["4_first_priority_project_not_delayed"]["pass"])
         self.assertEqual(result["horizons"]["h24"]["pending_not_yet_due"], 1)
+
+
+class TestConcurrentAppend(unittest.TestCase):
+    def test_two_processes_append_one_chain(self):
+        # The cohort chain must not fork when two processes append to the same log.
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "cohort.jsonl")
+
+            def worker(n):
+                from halflife.collector import CohortLog
+                log = CohortLog(path)
+                for i in range(n):
+                    log.append({"type": "check", "pool": "p1", "i": i})
+
+            ctx = mp.get_context("fork")
+            p1 = ctx.Process(target=worker, args=(20,))
+            p2 = ctx.Process(target=worker, args=(20,))
+            p1.start()
+            p2.start()
+            p1.join()
+            p2.join()
+            self.assertEqual(p1.exitcode, 0)
+            self.assertEqual(p2.exitcode, 0)
+            log = CohortLog(path)
+            ok, msg = log.verify()
+            self.assertTrue(ok, msg)
+            self.assertEqual(len(log.records), 40)
+            self.assertEqual([r["seq"] for r in log.records], list(range(1, 41)))
 
 
 if __name__ == "__main__":
