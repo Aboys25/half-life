@@ -133,15 +133,19 @@ class TestConcurrentAppend(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, "cohort.jsonl")
 
-            def worker(n):
+            def worker(n, barrier):
                 from halflife.collector import CohortLog
                 log = CohortLog(path)
+                # Both workers start from the same initial snapshot, so the
+                # test deterministically catches a lost resync (not lost lock).
+                barrier.wait()
                 for i in range(n):
                     log.append({"type": "check", "pool": "p1", "i": i})
 
             ctx = mp.get_context("fork")
-            p1 = ctx.Process(target=worker, args=(20,))
-            p2 = ctx.Process(target=worker, args=(20,))
+            barrier = ctx.Barrier(2)
+            p1 = ctx.Process(target=worker, args=(20, barrier))
+            p2 = ctx.Process(target=worker, args=(20, barrier))
             p1.start()
             p2.start()
             p1.join()
